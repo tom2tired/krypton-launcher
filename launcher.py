@@ -799,15 +799,19 @@ class PlayPage(Page):
         sr.setContentsMargins(0, 4, 0, 0)
         sr.setSpacing(10)
         sr.addWidget(lbl(tr("snow_title"), "muted"))
+        # snow came in steps with the updates (none, a little, half, a lot, full), so the slider has those steps
         self.snow = QSlider(Qt.Horizontal)
-        self.snow.setRange(0, 100)
+        self.snow.setRange(0, 4)
+        self.snow.setPageStep(1)
+        self.snow.setTickPosition(QSlider.TicksBelow)
+        self.snow.setTickInterval(1)
         self.snow.setFixedWidth(180)
-        self.snow.setValue(int(app.s.get("snow", 50)))
-        self.snow_val = lbl(f"{self.snow.value()}%", "faint")
+        self.snow.setValue(max(0, min(4, round(int(app.s.get("snow", 50)) / 25))))
+        self.snow_val = lbl(tr(f"snow_stage_{self.snow.value()}"), "faint")
 
         def snow_changed(v):
-            self.snow_val.setText(f"{v}%")
-            app.set("snow", int(v))
+            self.snow_val.setText(tr(f"snow_stage_{v}"))
+            app.set("snow", int(v) * 25)
             b = next((x for x in app.s["builds"] if x["path"] == app.s.get("selected")), None)
             if b:
                 core.write_server_settings(app.s, b["version"])   # Krypton picks it up live

@@ -632,6 +632,10 @@ def creative_supported(version):
     return CREATIVE_MIN < n <= CREATIVE_MAX and support_level(version) != "none"
 
 
+# builds whose server needs a renderer (crash in Slate with -nullrhi)
+SERVER_RHI_RANGES = ()   # none needed so far (28.01 crashed for another reason)
+
+
 # seasons whose map has its own snow controls (season 7, Winterfest 2019/2020/2023, Chapter 3 Season 1)
 SNOW_RANGES = ((7.0, 7.40), (11.30, 11.50), (15.10, 15.30), (19.0, 19.40), (28.01, 28.30))
 
@@ -861,6 +865,8 @@ class Session:
                 self._watchdog_on = True
                 threading.Thread(target=self._backend_watchdog, daemon=True).start()
             self._win64, self._dlls = win64, dlls
+            # builds whose server crashes without a renderer (28.01: Slate needs one) get a tiny real window instead
+            self._server_rhi = any(lo <= version_number(version) <= hi for lo, hi in SERVER_RHI_RANGES)
             if write_server_settings(self.s, version):
                 self.log(tr("creative_on"), "info")
             self._start_instance(win64, dlls, headless=True)
@@ -993,7 +999,11 @@ class Session:
                 "-fromfl=eac", f"-fltoken={FLTOKEN}", f"-caldera={CALDERA}",
                 f"-AUTH_LOGIN={name}@tomslauncher.dev", "-AUTH_PASSWORD=Launcher", "-AUTH_TYPE=epic"]
         if headless:
-            args += ["-nosplash", "-nosound", "-nullrhi"]
+            args += ["-nosplash", "-nosound"]
+            if not getattr(self, "_server_rhi", False):
+                args += ["-nullrhi"]
+            else:
+                args += ["-windowed", "-resx=320", "-resy=240", "-forceres", "-d3d11"]   # builds that crash without a renderer: a tiny window
         self.log(tr("server_starting") if headless else tr("game_starting"), "info")
         p = subprocess.Popen(args, cwd=win64, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                              creationflags=CREATE_NO_WINDOW if IS_WIN else 0)

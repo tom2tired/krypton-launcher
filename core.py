@@ -632,8 +632,8 @@ def creative_supported(version):
     return 0 < n <= CREATIVE_MAX and support_level(version) != "none"
 
 
-# seasons whose map has its own snow controls (season 7, Winterfest 2019/2020, Chapter 3 Season 1)
-SNOW_RANGES = ((7.0, 7.40), (11.30, 11.50), (15.10, 15.30), (19.0, 19.40))
+# seasons whose map has its own snow controls (season 7, Winterfest 2019/2020/2023, Chapter 3 Season 1)
+SNOW_RANGES = ((7.0, 7.40), (11.30, 11.50), (15.10, 15.30), (19.0, 19.40), (28.0, 28.30))
 
 
 def snow_supported(version):

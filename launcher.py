@@ -121,6 +121,77 @@ def sup_note(level):
     return tr("sup_" + level + "_note")
 
 
+def season_name(version):
+    """'Chapter 5 Season 1' for 28.01 ('' if unknown)."""
+    n = core.version_number(version)
+    for name, lo, hi in SEASONS:
+        a = 1.11 if lo == "1.11" else core.version_number(lo)
+        if a <= n <= core.version_number(hi) + 0.009:
+            return name.replace(" · ", " ")
+    return ""
+
+
+def version_html(version, big=15):
+    """version with its season small and grey in brackets"""
+    sn = season_name(version)
+    small = max(10, big // 2 + 4)
+    return version + (f' <span style="font-size:{small}px; color:{MUTED}; font-weight:400;">({sn})</span>' if sn else "")
+
+
+def build_features(version):
+    """the things that differ from version to version (shown in the build's info box)"""
+    n = core.version_number(version)
+    f = []
+    if core.creative_supported(version):
+        f.append(tr("feat_creative"))
+    if core.snow_supported(version):
+        f.append(tr("feat_snow"))
+    f.append(tr("feat_eor_game") if n >= 10.3 else tr("feat_eor_krypton"))
+    f.append(tr("feat_ror_game") if n >= 24.3 else tr("feat_ror_krypton"))
+    if core.build_style_supported(version):
+        f.append(tr("feat_style"))
+    return f
+
+
+class BuildInfoDialog(QDialog):
+    def __init__(self, parent, version):
+        super().__init__(parent)
+        self.setWindowTitle(core.APP_NAME)
+        self.setModal(True)
+        self.setFixedWidth(400)
+        self.setStyleSheet(f"QDialog {{ background: {BG}; }}")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(26, 22, 26, 22)
+        v.setSpacing(10)
+        t = lbl(version_html(version, 20), "h1")
+        t.setTextFormat(Qt.RichText)
+        v.addWidget(t)
+        lvl = core.support_level(version)
+        v.addWidget(Chip(sup_text(lvl), SUPPORT_COLORS[lvl]), 0, Qt.AlignLeft)
+        v.addWidget(lbl(sup_note(lvl), "muted", wrap=True))
+        v.addSpacing(4)
+        v.addWidget(lbl(tr("info_features").upper(), "cap"))
+        for line in build_features(version):
+            v.addWidget(lbl("·  " + line, None, wrap=True))
+        row = QHBoxLayout()
+        row.addStretch()
+        row.addWidget(btn(tr("ok"), "primary", self.accept))
+        v.addSpacing(6)
+        v.addLayout(row)
+
+
+def info_button(parent, version):
+    """small round "i" that opens the build's info box"""
+    b = QPushButton("i")
+    b.setCursor(Qt.PointingHandCursor)
+    b.setFixedSize(22, 22)
+    b.setToolTip(tr("info_tip"))
+    b.setStyleSheet(f"QPushButton {{ border-radius: 11px; border: 1px solid {BORDER}; background: {SURF2}; color: {MUTED}; "
+                    f"font-size: 12px; font-weight: 700; padding: 0; }} QPushButton:hover {{ color: {TEXT}; border-color: {MUTED}; }}")
+    b.clicked.connect(lambda: BuildInfoDialog(parent.window(), version).exec())
+    return b
+
+
 def lbl(text, obj=None, wrap=False):
     l = QLabel(text)
     if obj:
@@ -778,8 +849,10 @@ class PlayPage(Page):
         vrow.setSpacing(12)
         self.version = lbl("—", "version")
         vrow.addWidget(self.version)
-        self.chip = Chip()
-        vrow.addWidget(self.chip, 0, Qt.AlignVCenter)
+        self.version.setTextFormat(Qt.RichText)
+        self.info_slot = QHBoxLayout()
+        self.info_slot.setContentsMargins(0, 0, 0, 0)
+        vrow.addLayout(self.info_slot)
         self.style_chip = Chip()
         vrow.addWidget(self.style_chip, 0, Qt.AlignVCenter)
         vrow.addStretch()
@@ -927,7 +1000,7 @@ class PlayPage(Page):
         if not b:
             self.version.setText(tr("no_version"))
             self.version.setStyleSheet("font-size: 22px;")
-            self.chip.hide()
+            self._set_info(None)
             self.style_chip.hide()
             self.meta.setText("")
             self.note.setText(tr("no_version_hint"))
@@ -935,13 +1008,25 @@ class PlayPage(Page):
             return
         self.version.setStyleSheet("")
         lvl = core.support_level(b["version"])
-        self.version.setText(b["version"])
-        self.chip.show()
-        self.chip.set(sup_text(lvl), SUPPORT_COLORS[lvl])
+        self.version.setText(version_html(b["version"], 30))
+        self._set_info(b["version"] if lvl != "none" else None)
         self.meta.setText((f"CL {b['cl']}  ·  " if b.get("cl") else "") + b["path"])
-        self.note.setText(sup_note(lvl))
+        self.note.setText(sup_note(lvl) if lvl == "none" else "")
+        self.note.setVisible(lvl == "none")
         self.style_chip.hide()
         self.play.setVisible(running or lvl != "none")
+
+
+def _play_set_info(self, version):
+    while self.info_slot.count():
+        it = self.info_slot.takeAt(0)
+        if it.widget():
+            it.widget().deleteLater()
+    if version:
+        self.info_slot.addWidget(info_button(self, version), 0, Qt.AlignVCenter)
+
+
+PlayPage._set_info = _play_set_info
 
 
 class BuildRow(QWidget):
@@ -954,21 +1039,23 @@ class BuildRow(QWidget):
         lvl = core.support_level(build["version"])
         v = QVBoxLayout()
         v.setSpacing(0)
-        name = lbl(build["version"])
+        name = lbl(version_html(build["version"]))
+        name.setTextFormat(Qt.RichText)
         name.setStyleSheet("font-size: 15px; font-weight: 600;")
         v.addWidget(name)
         v.addWidget(lbl(f"CL {build['cl']}" if build.get("cl") else "", "faint"))
         w = QWidget()
-        w.setFixedWidth(110)
+        w.setFixedWidth(230)
         w.setLayout(v)
         h.addWidget(w)
-        chipw = QWidget()
-        chipw.setFixedWidth(170)
-        cl = QHBoxLayout(chipw)
-        cl.setContentsMargins(0, 0, 0, 0)
-        cl.addWidget(Chip(sup_text(lvl), SUPPORT_COLORS[lvl]), 0, Qt.AlignVCenter)
-        cl.addStretch()
-        h.addWidget(chipw)
+        infow = QWidget()
+        infow.setFixedWidth(40)
+        il = QHBoxLayout(infow)
+        il.setContentsMargins(0, 0, 0, 0)
+        if lvl != "none":
+            il.addWidget(info_button(self, build["version"]), 0, Qt.AlignVCenter)
+        il.addStretch()
+        h.addWidget(infow)
         path = QLabel()
         path.setObjectName("faint")
         path.setToolTip(build["path"])
@@ -1019,7 +1106,7 @@ class LibraryPage(Page):
         hh = QHBoxLayout(head)
         hh.setContentsMargins(16, 6, 12, 8)
         hh.setSpacing(14)
-        for text, w in ((tr("col_version"), 110), (tr("col_support"), 170)):
+        for text, w in ((tr("col_version"), 230), ("", 40)):
             l = lbl(text.upper(), "cap")
             l.setFixedWidth(w)
             hh.addWidget(l)
@@ -1650,7 +1737,7 @@ SEASONS = [
     ("Chapter 4 · Season 4", "26.0", "26.30"), ("Fortnite OG", "27.0", "27.11"),
     ("Chapter 5 · Season 1", "28.0", "28.30"), ("Chapter 5 · Season 2", "29.0", "29.40"), ("Chapter 5 · Season 3", "30.0", "30.40"),
 ]
-TESTED = ["18.21", "28.00"]
+TESTED = ["18.21", "28.01"]
 
 
 def season_support(lo, hi):
@@ -2066,6 +2153,9 @@ class Launcher(QWidget):
         self.presence_timer = QTimer(self, timeout=self.poll_presence)
         self.presence_timer.start(20000)
         QTimer.singleShot(2500, self.poll_presence)
+        # builds deleted from the PC leave the library by themselves (a cheap folder check every few seconds)
+        self.missing_timer = QTimer(self, timeout=self.check_missing_builds)
+        self.missing_timer.start(4000)
 
     def build_pages(self):
         current = self.stack.currentIndex() if self.stack.count() else 0
@@ -2149,6 +2239,8 @@ class Launcher(QWidget):
     def changeEvent(self, e):
         if e.type() == e.Type.WindowStateChange:
             self.bar.update()
+        if e.type() == e.Type.ActivationChange and self.isActiveWindow() and hasattr(self, "missing_timer"):
+            QTimer.singleShot(0, self.check_missing_builds)   # back from Explorer: a deleted build goes away at once
         super().changeEvent(e)
 
     # ----- navigation with a short fade
@@ -2235,6 +2327,12 @@ class Launcher(QWidget):
     def choose(self, path):
         self.set("selected", path)
         self.refresh()
+
+    def check_missing_builds(self):
+        gone = [b["path"] for b in self.s["builds"] if b.get("path") and not os.path.isdir(b["path"])]
+        for p in gone:
+            self.on_log(tr("build_gone_log", p=p), "warn")
+            self.remove(p)
 
     def remove(self, path):
         self.s["builds"] = [b for b in self.s["builds"] if b["path"] != path]

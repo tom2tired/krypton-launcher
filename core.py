@@ -226,11 +226,11 @@ def version_number(v):
 
 
 def support_level(v):
-    """Krypton support: 'full' 3.4 - 19.40, 'partial' 1.7.2 - 3.3 and 20.00 - 30.00, else 'none'."""
+    """Krypton support: 'full' 3.4 - 19.40, 'partial' 1.7.2 - 3.3 and 20.00 - 30.40 (up to Chapter 5 Season 3), else 'none'."""
     n = version_number(v)
     if 3.4 <= n <= 19.4:
         return "full"
-    if 1.72 <= n < 3.4 or 20.0 <= n <= 30.0:
+    if 1.72 <= n < 3.4 or 20.0 <= n <= 30.4:
         return "partial"
     return "none"
 

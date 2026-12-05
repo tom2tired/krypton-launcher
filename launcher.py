@@ -125,7 +125,7 @@ def season_name(version):
     """'Chapter 5 Season 1' for 28.01 ('' if unknown)."""
     n = core.version_number(version)
     for name, lo, hi in SEASONS:
-        a = 1.11 if lo == "1.11" else core.version_number(lo)
+        a = core.version_number(lo)
         if a <= n <= core.version_number(hi) + 0.009:
             return name.replace(" · ", " ")
     return ""
@@ -1723,9 +1723,9 @@ class FriendsPage(Page):
         return tr("fr_st_" + state, v=ver) if state in ("idle", "starting", "lobby", "match", "creative") else tr("fr_st_idle")
 
 
-# every season from Chapter 1 Season 2 to Chapter 5 Season 3 with its version range
+# every season from Chapter 1 Season 1 to Chapter 5 Season 3 with its version range
 SEASONS = [
-    ("Chapter 1 · Season 2", "1.11", "2.5"), ("Chapter 1 · Season 3", "3.0", "3.6"), ("Chapter 1 · Season 4", "4.0", "4.5"),
+    ("Chapter 1 · Season 1", "1.7.2", "1.10"), ("Chapter 1 · Season 2", "1.11", "2.5"), ("Chapter 1 · Season 3", "3.0", "3.6"), ("Chapter 1 · Season 4", "4.0", "4.5"),
     ("Chapter 1 · Season 5", "5.0", "5.41"), ("Chapter 1 · Season 6", "6.0", "6.31"), ("Chapter 1 · Season 7", "7.0", "7.40"),
     ("Chapter 1 · Season 8", "8.0", "8.51"), ("Chapter 1 · Season 9", "9.0", "9.41"), ("Chapter 1 · Season X", "10.0", "10.40"),
     ("Chapter 2 · Season 1", "11.0", "11.50"), ("Chapter 2 · Season 2", "12.0", "12.61"), ("Chapter 2 · Season 3", "13.0", "13.40"),
@@ -1741,8 +1741,7 @@ TESTED = ["18.21", "28.01"]
 
 
 def season_support(lo, hi):
-    # 1.11 is newer than 1.7.2 (version_number would read it as 1.11 < 1.72)
-    a = "partial" if lo == "1.11" else core.support_level(lo)
+    a = core.support_level(lo)
     b = core.support_level(hi)
     if a == b:
         return a, sup_text(a)

@@ -215,9 +215,12 @@ RELEASE_UTF16 = re.compile(rb"\+\x00\+\x00F\x00o\x00r\x00t\x00n\x00i\x00t\x00e\x
 
 
 def version_number(v):
-    """'28.00' -> 28.0, '1.7.2' -> 1.72, '19.40' -> 19.4"""
+    """'28.00' -> 28.0, '19.40' -> 19.4, '3.5.2' -> 3.52; Chapter 1 Season 1 counts in hundredths so
+    1.7.2 < 1.8 < 1.10 < 1.11 stays in order: '1.7.2' -> 1.072, '1.10' -> 1.10, '1.11' -> 1.11"""
     try:
         parts = v.split(".")
+        if parts[0] == "1" and len(parts) >= 2:
+            return 1 + int(parts[1]) / 100 + (int(parts[2]) / 1000 if len(parts) == 3 else 0)
         if len(parts) == 3:
             return float(parts[0] + "." + parts[1] + parts[2])
         return float(v)
@@ -230,7 +233,7 @@ def support_level(v):
     n = version_number(v)
     if 3.4 <= n <= 19.4:
         return "full"
-    if 1.72 <= n < 3.4 or 20.0 <= n <= 30.4:
+    if 1.072 <= n < 3.4 or 20.0 <= n <= 30.4:
         return "partial"
     return "none"
 
@@ -440,6 +443,94 @@ def backend_alive(timeout=2.0):
         return e.code < 500          # any real HTTP answer means the server is up
     except Exception:
         return False
+
+
+# ---------------------------------------------------------------- lobby locker (skins)
+# kind (as in Erbium's krypton-cosmetics.txt) -> profile item type, old locker slot, new loadout slot, favourite stat
+LOCKER_KINDS = {
+    0: ("AthenaCharacter", "Character", "LoadoutSlot_Character", "favorite_character", ""),
+    1: ("AthenaPickaxe", "Pickaxe", "LoadoutSlot_Pickaxe", "favorite_pickaxe", "AthenaPickaxe:DefaultPickaxe"),
+    2: ("AthenaBackpack", "Backpack", "LoadoutSlot_Backpack", "favorite_backpack", ""),
+    3: ("AthenaGlider", "Glider", "LoadoutSlot_Glider", "favorite_glider", "AthenaGlider:DefaultGlider"),
+    4: ("AthenaItemWrap", "ItemWrap", None, "favorite_itemwraps", ""),
+}
+
+
+def saved_cosmetics(name):
+    """what Erbium remembered for this player (skins picked in the game): {kind: item id}"""
+    out = {}
+    try:
+        with open(os.path.join(SNOW_DIR, "krypton-cosmetics.txt"), "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                parts = line.rstrip("\r\n").split("\t")
+                if len(parts) >= 3 and parts[0] == name and parts[1].isdigit():
+                    out[int(parts[1])] = parts[2]
+    except OSError:
+        pass
+    return out
+
+
+def prepare_locker(s, lawin):
+    """The lobby locker of the backend profile: empty on the very first start (no skin from whoever made the installer),
+    then the skins you picked in the game (so the lobby and every new body already wear them)."""
+    path = os.path.join(lawin, "profiles", "athena.json")
+    if not os.path.isfile(path):
+        return
+    wanted = {}
+    if not s.get("locker_reset"):
+        wanted = {k: v[4] for k, v in LOCKER_KINDS.items()}
+    for k, item in saved_cosmetics(s.get("username", "")).items():
+        if k in LOCKER_KINDS and item:
+            wanted[k] = LOCKER_KINDS[k][0] + ":" + item
+    if not wanted:
+        return
+    with open(path, "r", encoding="utf-8") as f:
+        prof = json.load(f)
+    items = prof.get("items", {})
+    lower = {key.lower(): key for key in items}
+    changed = False
+    for k, tid in wanted.items():
+        typ, old_slot, new_slot, fav, default = LOCKER_KINDS[k]
+        if tid:
+            real = lower.get(tid.lower())
+            if not real:
+                continue   # not in this profile: leave the slot as it is
+            tid = real
+        # old locker (Chapter 1 - 3)
+        for it in items.values():
+            if it.get("templateId", "").startswith("CosmeticLocker:"):
+                slots = it.get("attributes", {}).get("locker_slots_data", {}).get("slots", {})
+                if old_slot in slots:
+                    n = len(slots[old_slot].get("items", [])) if old_slot == "ItemWrap" else 1
+                    slots[old_slot]["items"] = [tid] * max(n, 1)
+                    if "activeVariants" in slots[old_slot]:
+                        slots[old_slot]["activeVariants"] = [None] * max(n, 1)   # styles of the old item don't fit
+                    changed = True
+        # new loadouts (Chapter 4 on)
+        for it in items.values():
+            t = it.get("templateId", "")
+            if t in ("CosmeticLoadout:LoadoutSchema_Character", "CosmeticLoadout:LoadoutSchema_Wraps"):
+                for slot in it.get("attributes", {}).get("slots", []):
+                    st = slot.get("slot_template", "")
+                    if (new_slot and st.endswith(":" + new_slot)) or (k == 4 and ":LoadoutSlot_Wrap_" in st):
+                        if tid:
+                            slot["equipped_item"] = tid
+                        else:
+                            slot.pop("equipped_item", None)
+                        changed = True
+        stats = prof.get("stats", {}).get("attributes", {})
+        if fav in stats:
+            stats[fav] = [tid] * len(stats[fav]) if isinstance(stats[fav], list) else tid
+            changed = True
+    if changed:
+        prof["rvn"] = prof.get("rvn", 0) + 1
+        prof["commandRevision"] = prof.get("commandRevision", 0) + 1
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(prof, f, indent=2)
+        os.replace(path + ".tmp", path)
+    if not s.get("locker_reset"):
+        s["locker_reset"] = True
+        save_settings(s)
 
 
 def find_lawin(s):
@@ -910,6 +1001,10 @@ class Session:
             self._fail("backend", tr("node_missing"))
             return False
         self.log(tr("backend_starting"), "info")
+        try:
+            prepare_locker(self.s, lawin)   # backend isn't running yet: the profile file can be changed safely
+        except Exception as e:
+            self.log(f"locker: {e}", "warn")
         p = subprocess.Popen([node, "index.js"], cwd=lawin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW if IS_WIN else 0)
         self.procs.append(p)

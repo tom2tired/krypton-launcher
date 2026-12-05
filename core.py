@@ -624,12 +624,12 @@ def friend_remove(s, other):
 
 
 # ---------------------------------------------------------------- creative mode (empty grid map)
-CREATIVE_MIN, CREATIVE_MAX = 12.00, 19.40   # the game's creative playlist (hub + portals)
+CREATIVE_MIN, CREATIVE_MAX = 0.0, 19.40   # up to Chapter 3 Season 1 the map can be taken away
 
 
 def creative_supported(version):
     n = version_number(version)
-    return CREATIVE_MIN <= n <= CREATIVE_MAX and support_level(version) != "none"
+    return CREATIVE_MIN < n <= CREATIVE_MAX and support_level(version) != "none"
 
 
 # seasons whose map has its own snow controls (season 7, Winterfest 2019/2020/2023, Chapter 3 Season 1)

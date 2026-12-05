@@ -624,7 +624,7 @@ def friend_remove(s, other):
 
 
 # ---------------------------------------------------------------- creative mode (empty grid map)
-CREATIVE_MIN, CREATIVE_MAX = 0.0, 19.40   # up to Chapter 3 Season 1 the map can be taken away
+CREATIVE_MIN, CREATIVE_MAX = 0.0, 30.40   # creative = the flat grid island (tested on 18.21)
 
 
 def creative_supported(version):

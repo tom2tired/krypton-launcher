@@ -149,7 +149,8 @@ def build_features(version):
     f.append(tr("feat_eor_game") if n >= 10.3 else tr("feat_eor_krypton"))
     f.append(tr("feat_ror_game") if n >= 24.3 else tr("feat_ror_krypton"))
     if core.build_style_supported(version):
-        f.append(tr("feat_style"))
+        # Epic took the bubble look out in 16.10 - from then on only mobile builds work
+        f.append(tr("feat_style") if n < 16.1 else tr("feat_mobile"))
     return f
 
 
@@ -176,10 +177,14 @@ class CleanDialog(QDialog):
     def showEvent(self, e):
         super().showEvent(e)
         w = self.parentWidget().window() if self.parentWidget() else None
-        if w:
-            self.adjustSize()
+        self.adjustSize()
+        if w and w.isVisible() and w.width() > 300:
             g = w.frameGeometry()
-            self.move(g.center().x() - self.width() // 2, g.center().y() - self.height() // 2)
+        else:   # launcher not on screen yet: middle of the screen
+            g = QApplication.primaryScreen().availableGeometry()
+        self.move(g.center().x() - self.width() // 2, g.center().y() - self.height() // 2)
+        self.raise_()
+        self.activateWindow()
 
 
 def _clean_box(parent, text, buttons):
@@ -210,7 +215,7 @@ def inform(parent, text):
 
 
 class BuildInfoDialog(CleanDialog):
-    def __init__(self, parent, version):
+    def __init__(self, parent, version, title=None):
         super().__init__(parent)
         self.setWindowTitle(core.APP_NAME)
         self.setModal(True)
@@ -218,7 +223,7 @@ class BuildInfoDialog(CleanDialog):
         v = QVBoxLayout(self)
         v.setContentsMargins(26, 22, 26, 22)
         v.setSpacing(10)
-        t = lbl(version_html(version, 20), "h1")
+        t = lbl(title if title else version_html(version, 20), "h1")
         t.setTextFormat(Qt.RichText)
         v.addWidget(t)
         lvl = core.support_level(version)
@@ -235,7 +240,7 @@ class BuildInfoDialog(CleanDialog):
         v.addLayout(row)
 
 
-def info_button(parent, version):
+def info_button(parent, version, title=None):
     """small round "i" that opens the build's info box"""
     b = QPushButton("i")
     b.setCursor(Qt.PointingHandCursor)
@@ -243,7 +248,7 @@ def info_button(parent, version):
     b.setToolTip(tr("info_tip"))
     b.setStyleSheet(f"QPushButton {{ border-radius: 11px; border: 1px solid {BORDER}; background: {SURF2}; color: {MUTED}; "
                     f"font-size: 12px; font-weight: 700; padding: 0; }} QPushButton:hover {{ color: {TEXT}; border-color: {MUTED}; }}")
-    b.clicked.connect(lambda: BuildInfoDialog(parent.window(), version).exec())
+    b.clicked.connect(lambda: BuildInfoDialog(parent.window(), version, title).exec())
     return b
 
 
@@ -1824,7 +1829,7 @@ class BuildsPage(Page):
         hh = QHBoxLayout(head)
         hh.setContentsMargins(16, 6, 16, 8)
         hh.setSpacing(14)
-        for text, w in ((tr("col_season"), 190), (tr("col_versions"), 120), (tr("col_support"), 180)):
+        for text, w in ((tr("col_season"), 190), (tr("col_versions"), 120), (tr("col_support"), 210)):
             l = lbl(text.upper(), "cap")
             l.setFixedWidth(w)
             hh.addWidget(l)
@@ -1846,10 +1851,18 @@ class BuildsPage(Page):
             h.addWidget(vr)
             lvl, text = season_support(lo, hi)
             chipw = QWidget()
-            chipw.setFixedWidth(180)
+            chipw.setFixedWidth(210)
             cl = QHBoxLayout(chipw)
             cl.setContentsMargins(0, 0, 0, 0)
-            cl.addWidget(Chip(text, SUPPORT_COLORS[lvl]), 0, Qt.AlignVCenter)
+            chipbox = QWidget()
+            chipbox.setFixedWidth(130)   # same width for every chip, so the "i" sit in one column
+            cbl = QHBoxLayout(chipbox)
+            cbl.setContentsMargins(0, 0, 0, 0)
+            cbl.addWidget(Chip(text, SUPPORT_COLORS[lvl]), 0, Qt.AlignVCenter)
+            cbl.addStretch()
+            cl.addWidget(chipbox, 0, Qt.AlignVCenter)
+            if lvl != "none":   # what this season can do (same box as for the selected version)
+                cl.addWidget(info_button(self, hi, f"{name}<span style='font-size:13px; color:{MUTED};'>  {lo} – {hi}</span>"), 0, Qt.AlignVCenter)
             cl.addStretch()
             h.addWidget(chipw)
             h.addStretch()
@@ -2685,6 +2698,18 @@ class Launcher(QWidget):
 
 
 if __name__ == "__main__":
+    # errors and hangs end up in a file (pythonw has no console): %APPDATA%\TomsCustomLauncher\launcher-error.log
+    try:
+        import faulthandler, traceback
+        _err = open(os.path.join(core.DATA_DIR, "launcher-error.log"), "w", encoding="utf-8", buffering=1)
+        faulthandler.enable(_err)
+
+        def _hook(t, v, tb):
+            _err.write("".join(traceback.format_exception(t, v, tb)) + "\n")
+        sys.excepthook = _hook
+        faulthandler.dump_traceback_later(25, repeat=True, file=_err)   # stack every 25 s while the window is open (finds hangs)
+    except Exception:
+        pass
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     if core.IS_WIN:
         try:   # own taskbar entry + icon (instead of the Python one)

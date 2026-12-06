@@ -959,6 +959,20 @@ def install_ds4_profile(exe):
     return ok
 
 
+def start_ds4windows_at_launch(s):
+    """Settings option: DS4Windows starts (minimized) together with the launcher. Left alone if it already runs."""
+    if not s.get("ds4_at_start", False):
+        return False
+    exe = find_ds4windows(s)
+    if not exe or ds4windows_running():
+        return False
+    try:
+        subprocess.Popen([exe, "-m"], cwd=os.path.dirname(exe))
+        return True
+    except OSError:
+        return False
+
+
 def ds4_use_profile(exe, delay=0.0):
     """Tells the running DS4Windows to use the Krypton preset for the first controller (for now only: your own
     profile comes back when DS4Windows restarts)."""

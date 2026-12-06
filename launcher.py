@@ -1910,6 +1910,14 @@ class SettingsPage(Page):
                 core.save_settings(app.s)
             ds4.toggled.connect(ds4_toggled)
             l.addWidget(ds4)
+            ds4s = QCheckBox(tr("ds4_at_start"))
+            ds4s.setChecked(bool(s.get("ds4_at_start", False)))
+
+            def ds4s_toggled(on):
+                app.s["ds4_at_start"] = bool(on)
+                core.save_settings(app.s)
+            ds4s.toggled.connect(ds4s_toggled)
+            l.addWidget(ds4s)
             l.addWidget(lbl(tr("ds4_note"), "faint", wrap=True))
         else:
             ds4_row = QHBoxLayout()
@@ -2707,4 +2715,6 @@ if __name__ == "__main__":
     w = Launcher()
     app.installEventFilter(w)
     w.show()
+    # settings option: DS4Windows together with the launcher (in the background, so the window opens right away)
+    threading.Thread(target=lambda: core.start_ds4windows_at_launch(core.load_settings()), daemon=True).start()
     sys.exit(app.exec())

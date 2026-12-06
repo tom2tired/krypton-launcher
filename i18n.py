@@ -302,6 +302,7 @@ STR = {
     "joinkey_reset": ("Back to Alt+O", "Zurück auf Alt+O"),
     "ds4_box": ("DS4Windows on old versions", "DS4Windows bei alten Versionen"),
     "ds4_get": ("Get DS4Windows", "DS4Windows holen"),
+    "ds4_at_start": ("Start DS4Windows with the launcher", "DS4Windows mit dem Launcher starten"),
     "ds4_note": ("Only needed for PS5 or very new controllers - some versions don't know them.",
                  "Nur nötig bei PS5- oder sehr neuen Controllern - manche Versionen kennen die nicht."),
     "ds4_started": ("DS4Windows started", "DS4Windows gestartet"),

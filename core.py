@@ -626,7 +626,7 @@ def find_radmin():
 
 def start_radmin_at_launch(s):
     """Settings option: Radmin VPN starts together with the launcher (left alone if it already runs)."""
-    if not s.get("radmin_at_start", False):
+    if not s.get("radmin_at_start", True):
         return False
     exe = find_radmin()
     if not exe or any(name.lower() == "rvrvpngui.exe" for _, name, _ in _processes()):

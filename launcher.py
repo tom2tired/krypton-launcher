@@ -1902,7 +1902,7 @@ class SettingsPage(Page):
         if core.find_radmin():
             l.addWidget(sep())
             rad = QCheckBox(tr("radmin_at_start"))
-            rad.setChecked(bool(s.get("radmin_at_start", False)))
+            rad.setChecked(bool(s.get("radmin_at_start", True)))
 
             def rad_toggled(on):
                 app.s["radmin_at_start"] = bool(on)

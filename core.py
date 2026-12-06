@@ -159,8 +159,13 @@ def write_fake_fps(s):
 
 def write_fake_ping(s):
     """Fake ping for KryptonClient: %LOCALAPPDATA%\\TomsCustomLauncher\\krypton-ping.txt (changes every 5-10 s)"""
-    lo = max(1, min(999, int(s.get("fake_ping_min", 12) or 1)))
-    hi = max(lo, min(999, int(s.get("fake_ping_max", 18) or 1)))
+    def num(key, default):
+        try:
+            return int(s.get(key, default))
+        except (TypeError, ValueError):
+            return default
+    lo = max(-999, min(999, num("fake_ping_min", 12)))   # minus is allowed too
+    hi = max(lo, min(999, num("fake_ping_max", 18)))
     try:
         os.makedirs(SNOW_DIR, exist_ok=True)
         with open(os.path.join(SNOW_DIR, "krypton-ping.txt"), "w") as f:

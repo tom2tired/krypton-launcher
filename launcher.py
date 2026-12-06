@@ -2073,8 +2073,8 @@ class SettingsPage(Page):
             col = QVBoxLayout()
             col.addWidget(lbl(tr(text), "muted"))
             ed = QLineEdit(str(int(s.get(key, default))))
-            ed.setValidator(QIntValidator(1, 999, ed))
-            ed.setMaxLength(3)
+            ed.setValidator(QIntValidator(-999, 999, ed))
+            ed.setMaxLength(4)
             ed.setFixedWidth(150)
             col.addWidget(ed)
             prow.addLayout(col)
@@ -2101,8 +2101,8 @@ class SettingsPage(Page):
                 lo = hi
             prow_w.setVisible(fping.isChecked())
             if lo is not None and hi is not None and lo <= hi:
-                app.s["fake_ping_min"] = max(1, min(999, lo))
-                app.s["fake_ping_max"] = max(1, min(999, hi))
+                app.s["fake_ping_min"] = max(-999, min(999, lo))
+                app.s["fake_ping_max"] = max(-999, min(999, hi))
             app.set("fake_ping", fping.isChecked())
             core.write_fake_ping(app.s)
 

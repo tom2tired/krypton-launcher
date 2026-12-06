@@ -761,12 +761,32 @@ def friend_ip(s, name, reported=""):
 
 
 def write_friends_file(s):
-    """Friends for the Alt+O window in Fortnite: %LOCALAPPDATA%\\TomsCustomLauncher\\friends.txt ("name<TAB>ip")."""
+    """Friends for the Alt+O window in Fortnite: %LOCALAPPDATA%\\TomsCustomLauncher\\friends.txt ("name<TAB>ip"),
+    and krypton-friends.json for the backend (Fortnite's own friend list shows them, with "Join")."""
     try:
         os.makedirs(SNOW_DIR, exist_ok=True)
         with open(os.path.join(SNOW_DIR, "friends.txt"), "w", encoding="utf-8") as f:
             for fr in s.get("friends", []):
                 f.write(f"{fr.get('name', '')}\t{friend_ip(s, fr.get('name', ''), fr.get('radmin', ''))}\n")
+        out = []
+        for fr in s.get("friends", []):
+            act = fr.get("activity") or {}
+            if isinstance(act, str):
+                try:
+                    act = json.loads(act)
+                except ValueError:
+                    act = {}
+            name = fr.get("name", "")
+            ip = friend_ip(s, name, fr.get("radmin", ""))
+            if isinstance(act, dict) and act.get("server") and valid_ip(act["server"]):
+                ip = act["server"]   # he plays on someone else's server: join that one
+            out.append({"name": name, "online": bool(fr.get("online")), "ip": ip,
+                        "state": act.get("state", "") if isinstance(act, dict) else "",
+                        "version": act.get("version", "") if isinstance(act, dict) else ""})
+        tmp = os.path.join(SNOW_DIR, "krypton-friends.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(out, f)
+        os.replace(tmp, os.path.join(SNOW_DIR, "krypton-friends.json"))
     except OSError:
         pass
 

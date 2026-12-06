@@ -727,25 +727,13 @@ def creative_supported(version):
 SERVER_RHI_RANGES = ()   # none needed so far (28.01 crashed for another reason)
 
 
-# seasons whose map has its own snow controls (season 7, Winterfest 2019/2020, Chapter 3 Season 1);
-# Chapter 5's snow is part of the map itself (checked on 28.01), so no slider there
-SNOW_RANGES = ((7.0, 7.40), (11.30, 11.50), (15.10, 15.30), (19.0, 19.40))
-
-
-def snow_supported(version):
-    n = version_number(version)
-    return support_level(version) != "none" and any(lo <= n <= hi for lo, hi in SNOW_RANGES)
-
-
 def write_server_settings(s, version):
-    """Options for Krypton.dll: %LOCALAPPDATA%\\TomsCustomLauncher\\server-settings.txt (snow changes live)"""
+    """Options for Krypton.dll: %LOCALAPPDATA%\\TomsCustomLauncher\\server-settings.txt """
     creative = bool(s.get("creative")) and creative_supported(version)
     try:
         os.makedirs(SNOW_DIR, exist_ok=True)
         with open(os.path.join(SNOW_DIR, "server-settings.txt"), "w") as f:
             f.write(f"creative={1 if creative else 0}\n")
-            if snow_supported(version):
-                f.write(f"snow={max(0, min(100, int(s.get('snow', 50))))}\n")
     except OSError:
         pass
     return creative

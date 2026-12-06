@@ -144,8 +144,6 @@ def build_features(version):
     f = []
     if core.creative_supported(version):
         f.append(tr("feat_creative"))
-    if core.snow_supported(version):
-        f.append(tr("feat_snow"))
     f.append(tr("feat_eor_game") if n >= 10.3 else tr("feat_eor_krypton"))
     f.append(tr("feat_ror_game") if n >= 24.3 else tr("feat_ror_krypton"))
     if core.build_style_supported(version):
@@ -928,32 +926,6 @@ class PlayPage(Page):
         self.creative.setCursor(Qt.PointingHandCursor)
         self.creative.toggled.connect(lambda on: app.set("creative", bool(on)))
         left.addWidget(self.creative)
-        self.snow_row = QWidget()
-        sr = QHBoxLayout(self.snow_row)
-        sr.setContentsMargins(0, 4, 0, 0)
-        sr.setSpacing(10)
-        sr.addWidget(lbl(tr("snow_title"), "muted"))
-        # snow came in steps with the updates (none, a little, half, a lot, full), so the slider has those steps
-        self.snow = QSlider(Qt.Horizontal)
-        self.snow.setRange(0, 4)
-        self.snow.setPageStep(1)
-        self.snow.setTickPosition(QSlider.TicksBelow)
-        self.snow.setTickInterval(1)
-        self.snow.setFixedWidth(180)
-        self.snow.setValue(max(0, min(4, round(int(app.s.get("snow", 50)) / 25))))
-        self.snow_val = lbl(tr(f"snow_stage_{self.snow.value()}"), "faint")
-
-        def snow_changed(v):
-            self.snow_val.setText(tr(f"snow_stage_{v}"))
-            app.set("snow", int(v) * 25)
-            b = next((x for x in app.s["builds"] if x["path"] == app.s.get("selected")), None)
-            if b:
-                core.write_server_settings(app.s, b["version"])   # Krypton picks it up live
-        self.snow.valueChanged.connect(snow_changed)
-        sr.addWidget(self.snow)
-        sr.addWidget(self.snow_val)
-        sr.addStretch(1)
-        left.addWidget(self.snow_row)
         body.addLayout(left, 1)
         right = QVBoxLayout()
         right.setSpacing(8)
@@ -1057,7 +1029,6 @@ class PlayPage(Page):
         self.creative.setChecked(bool(s.get("creative")) and supported)
         self.creative.blockSignals(False)
         self.creative.setVisible(supported and not running)
-        self.snow_row.setVisible(bool(b) and core.snow_supported(b["version"]))
         if not b:
             self.version.setText(tr("no_version"))
             self.version.setStyleSheet("font-size: 22px;")

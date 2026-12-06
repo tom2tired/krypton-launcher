@@ -1917,7 +1917,7 @@ class SettingsPage(Page):
 
         # gameplay switches (applied live by KryptonClient / Krypton)
         l.addWidget(sep())
-        for key, label, default in (("ads_air", "ads_air", True),):
+        for key, label, default in (("ads_air", "ads_air", True), ("pick_anim", "pick_anim", False)):
             box = QCheckBox(tr(label))
             box.setChecked(bool(s.get(key, default)))
 

@@ -1928,19 +1928,6 @@ class SettingsPage(Page):
         hk_row.addStretch(1)
         l.addLayout(hk_row)
 
-        # gameplay switches (applied live by KryptonClient / Krypton)
-        l.addWidget(sep())
-        for key, label, default in (("ads_air", "ads_air", True), ("pick_anim", "pick_anim", False)):
-            box = QCheckBox(tr(label))
-            box.setChecked(bool(s.get(key, default)))
-
-            def toggled(on, key=key):
-                app.s[key] = bool(on)
-                core.save_settings(app.s)
-                core.write_client_settings(app.s)
-            box.toggled.connect(toggled)
-            l.addWidget(box)
-
         # accent color of the launcher (only the color)
         l.addWidget(sep())
         l.addWidget(lbl(tr("accent_title"), "cardTitle"))

@@ -1910,12 +1910,14 @@ class SettingsPage(Page):
                 core.save_settings(app.s)
             ds4.toggled.connect(ds4_toggled)
             l.addWidget(ds4)
+            l.addWidget(lbl(tr("ds4_note"), "faint", wrap=True))
         else:
             ds4_row = QHBoxLayout()
             ds4_row.addWidget(lbl(tr("ds4_box"), "muted"))
             ds4_row.addStretch(1)
             ds4_row.addWidget(btn(tr("ds4_get"), None, lambda: QDesktopServices.openUrl(QUrl(core.DS4_DOWNLOAD))))
             l.addLayout(ds4_row)
+            l.addWidget(lbl(tr("ds4_note"), "faint", wrap=True))
 
         # accent color of the launcher (only the color)
         l.addWidget(sep())

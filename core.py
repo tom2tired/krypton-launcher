@@ -931,6 +931,47 @@ def ds4windows_running():
     return any(name.lower() == "ds4windows.exe" for _, name, _ in _processes())
 
 
+DS4_PROFILE = "Krypton"   # the preset that works on old versions (files/ds4-krypton.xml): it acts as a PS4 controller
+
+
+def install_ds4_profile(exe):
+    """Copies the Krypton preset into DS4Windows' profile folder(s). True if it's there."""
+    src = os.path.join(FILES_DIR, "ds4-krypton.xml")
+    if not os.path.isfile(src):
+        return False
+    dirs = []
+    appdata = os.path.join(os.environ.get("APPDATA", ""), "DS4Windows")
+    if os.path.isdir(appdata):
+        dirs.append(os.path.join(appdata, "Profiles"))
+    portable = os.path.join(os.path.dirname(exe), "Profiles")
+    if os.path.isdir(portable) or os.path.isfile(os.path.join(os.path.dirname(exe), "Profiles.xml")):
+        dirs.append(portable)
+    if not dirs:
+        dirs.append(os.path.join(appdata, "Profiles"))
+    ok = False
+    for d in dirs:
+        try:
+            os.makedirs(d, exist_ok=True)
+            shutil.copyfile(src, os.path.join(d, DS4_PROFILE + ".xml"))
+            ok = True
+        except OSError:
+            pass
+    return ok
+
+
+def ds4_use_profile(exe, delay=0.0):
+    """Tells the running DS4Windows to use the Krypton preset for the first controller (for now only: your own
+    profile comes back when DS4Windows restarts)."""
+    def run():
+        if delay:
+            time.sleep(delay)
+        try:
+            subprocess.Popen([exe, "-command", f"LoadTempProfile.1.{DS4_PROFILE}"], cwd=os.path.dirname(exe))
+        except OSError:
+            pass
+    threading.Thread(target=run, daemon=True).start()
+
+
 class Session:
     """One play session: backend -> game server (headless) -> game. Callbacks run on worker threads."""
 
@@ -958,11 +999,16 @@ class Session:
         exe = find_ds4windows(self.s)
         if not exe:
             return
+        has_profile = install_ds4_profile(exe)
         if ds4windows_running():
+            if has_profile:
+                ds4_use_profile(exe)
             self.log(tr("ds4_running"), "info")
             return
         try:
             self.ds4_proc = subprocess.Popen([exe, "-m"], cwd=os.path.dirname(exe))
+            if has_profile:
+                ds4_use_profile(exe, delay=6.0)   # once it has found the controller
             self.log(tr("ds4_started"), "info")
         except OSError as e:
             self.ds4_proc = None

@@ -960,10 +960,13 @@ def install_ds4_profile(exe):
 
 
 def start_ds4windows_at_launch(s):
-    """Settings option: DS4Windows starts (minimized) together with the launcher. Left alone if it already runs."""
+    """At every launcher start: the Krypton preset goes into DS4Windows' profiles (so it's always in its list).
+    Settings option: DS4Windows starts (minimized) together with the launcher. Left alone if it already runs."""
+    exe = find_ds4windows(s)
+    if exe:
+        install_ds4_profile(exe)
     if not s.get("ds4_at_start", False):
         return False
-    exe = find_ds4windows(s)
     if not exe or ds4windows_running():
         return False
     try:

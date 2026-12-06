@@ -157,12 +157,25 @@ def write_fake_fps(s):
         pass
 
 
+def write_fake_ping(s):
+    """Fake ping for KryptonClient: %LOCALAPPDATA%\\TomsCustomLauncher\\krypton-ping.txt (changes every 5-10 s)"""
+    lo = max(1, min(999, int(s.get("fake_ping_min", 12) or 1)))
+    hi = max(lo, min(999, int(s.get("fake_ping_max", 18) or 1)))
+    try:
+        os.makedirs(SNOW_DIR, exist_ok=True)
+        with open(os.path.join(SNOW_DIR, "krypton-ping.txt"), "w") as f:
+            f.write(f"on={1 if s.get('fake_ping') else 0} min={lo} max={hi}\n")
+    except OSError:
+        pass
+
+
 def write_client_settings(s):
     """Graphics/performance options for KryptonClient (applied live inside Fortnite). Also mirrored into
     Engine.ini [SystemSettings] so versions without KryptonClient pick them up on the next start."""
     potato = max(0, min(15, int(s.get("potato", 0))))
     flags = {k: 1 if s.get("perf_" + k) else 0 for k in PERF_CVARS}
     write_fake_fps(s)
+    write_fake_ping(s)
     try:
         os.makedirs(SNOW_DIR, exist_ok=True)
         with open(os.path.join(SNOW_DIR, "client-settings.txt"), "w") as f:
@@ -576,6 +589,8 @@ def lobby_loadout(lawin):
         fav = stats.get(LOCKER_KINDS[k][3])
         if k not in out and isinstance(fav, str) and item_id(fav):
             out[k] = item_id(fav)
+    if 2 not in out:
+        out[2] = "none"   # no back bling: the server takes the host's off you
     return out
 
 
@@ -1071,19 +1086,11 @@ def install_ds4_profile(exe):
 
 def start_ds4windows_at_launch(s):
     """At every launcher start: the Krypton preset goes into DS4Windows' profiles (so it's always in its list).
-    Settings option: DS4Windows starts (minimized) together with the launcher. Left alone if it already runs."""
+    The preset is all it does now."""
     exe = find_ds4windows(s)
     if exe:
         install_ds4_profile(exe)
-    if not s.get("ds4_at_start", False):
-        return False
-    if not exe or ds4windows_running():
-        return False
-    try:
-        subprocess.Popen([exe, "-m"], cwd=os.path.dirname(exe))
-        return True
-    except OSError:
-        return False
+    return False   # DS4Windows itself is started with old versions only (the "start with the launcher" option is gone)
 
 
 def ds4_use_profile(exe, delay=0.0):

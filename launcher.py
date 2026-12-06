@@ -1115,7 +1115,7 @@ class LibraryPage(Page):
         self.head.addWidget(self.scan_btn, 0, Qt.AlignTop)
         self.head.addWidget(self.add_btn, 0, Qt.AlignTop)
         self.v.addWidget(DropArea(app.add_folder))
-        self.status = lbl("", "faint")
+        self.status = lbl("", "faint", wrap=True)   # long states ("in a match with ...") go on two lines
         self.v.addWidget(self.status)
         self.table = card()
         self.tl = QVBoxLayout(self.table)
@@ -1877,27 +1877,6 @@ class SettingsPage(Page):
         grid.setColumnStretch(1, 1)
         l.addLayout(grid)
 
-        # hotkey for the in-game join window (default Alt+O)
-        l.addWidget(sep())
-        l.addWidget(lbl(tr("joinkey_title"), "cardTitle"))
-        hk_row = QHBoxLayout()
-        hk = HotkeyButton(int(s.get("join_key", 0x4F)), int(s.get("join_mods", 1)))
-        hk.setFixedWidth(200)
-
-        def hk_changed(vk, mods):
-            app.s["join_key"], app.s["join_mods"] = vk, mods
-            core.save_settings(app.s)
-            core.write_client_settings(app.s)
-            # every text that mentions the hotkey (Online tab, tour) shows the new one
-            i18n.HOTKEY = HotkeyButton.combo_text(vk, mods)
-            if getattr(app, "friends", None) and getattr(app.friends, "join_hint", None):
-                app.friends.join_hint.setText(tr("fr_join_hint"))
-        hk.changed.connect(hk_changed)
-        hk_reset = btn(tr("joinkey_reset"), None, lambda: hk.set_combo(0x4F, 1, emit=True))
-        hk_row.addWidget(hk)
-        hk_row.addWidget(hk_reset)
-        hk_row.addStretch(1)
-        l.addLayout(hk_row)
 
         # PS5 controllers on old versions: DS4Windows (started with them, closed afterwards)
         l.addWidget(sep())
@@ -1910,14 +1889,6 @@ class SettingsPage(Page):
                 core.save_settings(app.s)
             ds4.toggled.connect(ds4_toggled)
             l.addWidget(ds4)
-            ds4s = QCheckBox(tr("ds4_at_start"))
-            ds4s.setChecked(bool(s.get("ds4_at_start", False)))
-
-            def ds4s_toggled(on):
-                app.s["ds4_at_start"] = bool(on)
-                core.save_settings(app.s)
-            ds4s.toggled.connect(ds4s_toggled)
-            l.addWidget(ds4s)
             l.addWidget(lbl(tr("ds4_note"), "faint", wrap=True))
         else:
             ds4_row = QHBoxLayout()
@@ -2088,6 +2059,75 @@ class SettingsPage(Page):
         for _, ed in boxes:
             ed.textChanged.connect(ffps_save)
             ed.editingFinished.connect(ffps_tidy)
+        # fake ping (the ping Fortnite shows; changes only every 5-10 s, like a real one)
+        l.addWidget(sep())
+        l.addWidget(lbl(tr("fping_title"), "cardTitle"))
+        fping = QCheckBox(tr("fping_on"))
+        fping.setChecked(bool(s.get("fake_ping", False)))
+        l.addWidget(fping)
+        prow_w = QWidget()
+        prow = QHBoxLayout(prow_w)
+        prow.setContentsMargins(0, 0, 0, 0)
+        pboxes = []
+        for key, default, text in (("fake_ping_min", 12, "fping_from"), ("fake_ping_max", 18, "fping_to")):
+            col = QVBoxLayout()
+            col.addWidget(lbl(tr(text), "muted"))
+            ed = QLineEdit(str(int(s.get(key, default))))
+            ed.setValidator(QIntValidator(1, 999, ed))
+            ed.setMaxLength(3)
+            ed.setFixedWidth(150)
+            col.addWidget(ed)
+            prow.addLayout(col)
+            pboxes.append((key, ed))
+        prow.addStretch(1)
+        l.addWidget(prow_w)
+        prow_w.setVisible(fping.isChecked())
+
+        def fping_save(*_):
+            (k0, e0), (k1, e1) = pboxes
+            # left (lowest) can never be above right (highest): typing a bigger number on the left is capped
+            try:
+                lo = int(e0.text())
+            except ValueError:
+                lo = None
+            try:
+                hi = int(e1.text())
+            except ValueError:
+                hi = None
+            if lo is not None and hi is not None and lo > hi and e0.hasFocus():
+                e0.blockSignals(True)
+                e0.setText(str(hi))
+                e0.blockSignals(False)
+                lo = hi
+            prow_w.setVisible(fping.isChecked())
+            if lo is not None and hi is not None and lo <= hi:
+                app.s["fake_ping_min"] = max(1, min(999, lo))
+                app.s["fake_ping_max"] = max(1, min(999, hi))
+            app.set("fake_ping", fping.isChecked())
+            core.write_fake_ping(app.s)
+
+        def fping_tidy():
+            # when a box is left: empty -> back to the saved number; right below left -> right goes up to left
+            lo = int(app.s.get("fake_ping_min", 12))
+            hi = int(app.s.get("fake_ping_max", 18))
+            try:
+                if int(pboxes[1][1].text()) < lo:
+                    hi = lo
+            except ValueError:
+                pass
+            hi = max(lo, hi)
+            app.s["fake_ping_min"], app.s["fake_ping_max"] = lo, hi
+            for (key, ed), v in zip(pboxes, (lo, hi)):
+                ed.blockSignals(True)
+                ed.setText(str(v))
+                ed.blockSignals(False)
+            core.write_fake_ping(app.s)
+            core.save_settings(app.s)
+
+        fping.toggled.connect(fping_save)
+        for _, ed in pboxes:
+            ed.textChanged.connect(fping_save)
+            ed.editingFinished.connect(fping_tidy)
         self.v.addWidget(c)
         app.set_graphics_card = c
 

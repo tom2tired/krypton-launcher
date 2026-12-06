@@ -888,6 +888,49 @@ CREATE_SUSPENDED = 0x00000004
 CREATE_NO_WINDOW = 0x08000000
 
 
+# ---------- controllers on old versions: DS4Windows
+# Older builds don't know PS5 controllers (DualSense / DualSense Edge). DS4Windows makes them look like an Xbox
+# controller, which every version knows. It's started with old versions and closed again afterwards.
+DS4_BELOW = 20.0
+DS4_DOWNLOAD = "https://github.com/schmaldeo/DS4Windows/releases/latest"
+
+
+def find_ds4windows(s):
+    """Path of DS4Windows.exe: the one chosen before, else looked for in Downloads, Desktop, Program Files, AppData."""
+    p = s.get("ds4_path", "")
+    if p and os.path.isfile(p):
+        return p
+    home = os.path.expanduser("~")
+    bases = [os.path.join(home, "Downloads"), os.path.join(home, "Desktop"), os.environ.get("ProgramFiles", ""),
+             os.environ.get("LOCALAPPDATA", ""), os.environ.get("APPDATA", "")]
+    for base in bases:
+        if not base or not os.path.isdir(base):
+            continue
+        try:
+            names = os.listdir(base)
+        except OSError:
+            continue
+        for n in names:
+            if "ds4windows" not in n.lower():
+                continue
+            d = os.path.join(base, n)
+            if os.path.isfile(d) and n.lower() == "ds4windows.exe":
+                return d
+            if os.path.isdir(d):
+                depth0 = d.rstrip(os.sep).count(os.sep)
+                for root, dirs, files in os.walk(d):
+                    if root.count(os.sep) - depth0 >= 3:
+                        dirs[:] = []
+                    for f in files:
+                        if f.lower() == "ds4windows.exe":
+                            return os.path.join(root, f)
+    return ""
+
+
+def ds4windows_running():
+    return any(name.lower() == "ds4windows.exe" for _, name, _ in _processes())
+
+
 class Session:
     """One play session: backend -> game server (headless) -> game. Callbacks run on worker threads."""
 
@@ -907,8 +950,36 @@ class Session:
     def start(self):
         threading.Thread(target=self._run, daemon=True).start()
 
+    def _start_ds4(self, version):
+        """DS4Windows for old versions (if the option is on and it's there). Left alone if it already runs."""
+        self.ds4_proc = None
+        if not self.s.get("ds4", True) or version_number(version) >= DS4_BELOW:
+            return
+        exe = find_ds4windows(self.s)
+        if not exe:
+            return
+        if ds4windows_running():
+            self.log(tr("ds4_running"), "info")
+            return
+        try:
+            self.ds4_proc = subprocess.Popen([exe, "-m"], cwd=os.path.dirname(exe))
+            self.log(tr("ds4_started"), "info")
+        except OSError as e:
+            self.ds4_proc = None
+            self.log(tr("ds4_failed", e=e), "warn")
+
+    def _stop_ds4(self):
+        p = getattr(self, "ds4_proc", None)
+        self.ds4_proc = None
+        if p and p.poll() is None:
+            try:
+                p.terminate()
+            except Exception:
+                pass
+
     def stop(self):
         self.stopping = True
+        self._stop_ds4()
         for p in reversed(self.procs):
             try:
                 if p.poll() is None:
@@ -945,6 +1016,7 @@ class Session:
                 self._watchdog_on = True
                 threading.Thread(target=self._backend_watchdog, daemon=True).start()
             self._win64, self._dlls = win64, dlls
+            self._start_ds4(version)
             # builds whose server crashes without a renderer (28.01: Slate needs one) get a tiny real window instead
             self._server_rhi = any(lo <= version_number(version) <= hi for lo, hi in SERVER_RHI_RANGES)
             if write_server_settings(self.s, version):

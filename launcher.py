@@ -1899,6 +1899,24 @@ class SettingsPage(Page):
         hk_row.addStretch(1)
         l.addLayout(hk_row)
 
+        # PS5 controllers on old versions: DS4Windows (started with them, closed afterwards)
+        l.addWidget(sep())
+        if core.find_ds4windows(s):
+            ds4 = QCheckBox(tr("ds4_box"))
+            ds4.setChecked(bool(s.get("ds4", True)))
+
+            def ds4_toggled(on):
+                app.s["ds4"] = bool(on)
+                core.save_settings(app.s)
+            ds4.toggled.connect(ds4_toggled)
+            l.addWidget(ds4)
+        else:
+            ds4_row = QHBoxLayout()
+            ds4_row.addWidget(lbl(tr("ds4_box"), "muted"))
+            ds4_row.addStretch(1)
+            ds4_row.addWidget(btn(tr("ds4_get"), None, lambda: QDesktopServices.openUrl(QUrl(core.DS4_DOWNLOAD))))
+            l.addLayout(ds4_row)
+
         # accent color of the launcher (only the color)
         l.addWidget(sep())
         l.addWidget(lbl(tr("accent_title"), "cardTitle"))

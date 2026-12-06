@@ -153,13 +153,68 @@ def build_features(version):
     return f
 
 
-class BuildInfoDialog(QDialog):
+class CleanDialog(QDialog):
+    """Every popup: no title bar, no X, can't be moved, Esc does nothing, and the launcher behind it
+    can't be used while it's open - it only closes through its own buttons."""
+
+    def __init__(self, parent, width=None):
+        super().__init__(parent)
+        self.setWindowTitle(core.APP_NAME)
+        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
+        self.setWindowModality(Qt.ApplicationModal)
+        self.setModal(True)
+        if width:
+            self.setFixedWidth(width)
+        self.setStyleSheet(f"QDialog {{ background: {BG}; border: 1px solid {BORDER}; border-radius: 10px; }}")
+
+    def reject(self):
+        pass   # Esc / Alt+F4 don't close it - only the buttons do
+
+    def close_no(self):
+        QDialog.reject(self)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        w = self.parentWidget().window() if self.parentWidget() else None
+        if w:
+            self.adjustSize()
+            g = w.frameGeometry()
+            self.move(g.center().x() - self.width() // 2, g.center().y() - self.height() // 2)
+
+
+def _clean_box(parent, text, buttons):
+    """buttons: list of (label, result, primary). Returns the clicked result."""
+    d = CleanDialog(parent, 420)
+    v = QVBoxLayout(d)
+    v.setContentsMargins(26, 22, 26, 22)
+    v.setSpacing(14)
+    v.addWidget(lbl(text, "muted", wrap=True))
+    row = QHBoxLayout()
+    row.addStretch()
+    res = {"r": buttons[-1][1]}
+    for label, r, primary in buttons:
+        def make(r=r):
+            return lambda: (res.__setitem__("r", r), QDialog.accept(d))
+        row.addWidget(btn(label, "primary" if primary else None, make()))
+    v.addLayout(row)
+    d.exec()
+    return res["r"]
+
+
+def ask(parent, text):
+    return _clean_box(parent, text, [(tr("no"), False, False), (tr("yes"), True, True)])
+
+
+def inform(parent, text):
+    _clean_box(parent, text, [(tr("ok"), True, True)])
+
+
+class BuildInfoDialog(CleanDialog):
     def __init__(self, parent, version):
         super().__init__(parent)
         self.setWindowTitle(core.APP_NAME)
         self.setModal(True)
         self.setFixedWidth(400)
-        self.setStyleSheet(f"QDialog {{ background: {BG}; }}")
         v = QVBoxLayout(self)
         v.setContentsMargins(26, 22, 26, 22)
         v.setSpacing(10)
@@ -632,7 +687,7 @@ class BusyLine(QWidget):
 class StepRow(QWidget):
     COLORS = {"off": FAINT, "wait": WARN, "run": WARN, "ok": GOOD, "error": BAD}
 
-    def __init__(self, title, desc):
+    def __init__(self, title, desc=""):
         super().__init__()
         self.status = "off"
         self.t0 = time.time()
@@ -646,7 +701,8 @@ class StepRow(QWidget):
         txt = QVBoxLayout()
         txt.setSpacing(1)
         txt.addWidget(lbl(title))
-        txt.addWidget(lbl(desc, "faint"))
+        if desc:
+            txt.addWidget(lbl(desc, "faint"))
         h.addLayout(txt, 1)
         self.chip = Chip(tr("st_off"), FAINT)
         h.addWidget(self.chip, 0, Qt.AlignVCenter)
@@ -927,10 +983,10 @@ class PlayPage(Page):
         sl.addWidget(lbl(tr("launch_status"), "cardTitle"))
         sl.addSpacing(4)
         self.steps = {}
-        for i, (key, t, d) in enumerate((("backend", "step_backend", "step_backend_desc"), ("server", "step_server", "step_server_desc"), ("game", "step_game", "step_game_desc"))):
+        for i, (key, t) in enumerate((("backend", "step_backend"), ("server", "step_server"), ("game", "step_game"))):
             if i:
                 sl.addWidget(sep())
-            self.steps[key] = StepRow(tr(t), tr(d))
+            self.steps[key] = StepRow(tr(t))
             sl.addWidget(self.steps[key])
         grid.addWidget(st, 3)
 
@@ -1165,7 +1221,7 @@ def section(title):
     return c, l
 
 
-class NameDialog(QDialog):
+class NameDialog(CleanDialog):
     """First start: pick a name. Only closes with a name the Krypton service reserved for this PC
     (or, if the service can't be reached, a valid name that gets checked later)."""
     done_sig = Signal(str, bool, str)
@@ -1176,7 +1232,6 @@ class NameDialog(QDialog):
         self.setWindowTitle(core.APP_NAME)
         self.setModal(True)
         self.setFixedWidth(440)
-        self.setStyleSheet(f"QDialog {{ background: {BG}; }}")
         v = QVBoxLayout(self)
         v.setContentsMargins(28, 24, 28, 24)
         v.setSpacing(12)
@@ -1478,7 +1533,7 @@ class TutorialOverlay(QWidget):
         e.accept()
 
 
-class AVDialog(QDialog):
+class AVDialog(CleanDialog):
     """Shown when the antivirus removed shipped DLLs: what happened and how to fix it."""
 
     def __init__(self, app, missing):
@@ -1486,7 +1541,6 @@ class AVDialog(QDialog):
         self.setWindowTitle(core.APP_NAME)
         self.setModal(True)
         self.setFixedWidth(560)
-        self.setStyleSheet(f"QDialog {{ background: {BG}; }}")
         v = QVBoxLayout(self)
         v.setContentsMargins(28, 24, 28, 24)
         v.setSpacing(12)
@@ -1506,13 +1560,12 @@ class AVDialog(QDialog):
         v.addLayout(row)
 
 
-class TutorialAsk(QDialog):
+class TutorialAsk(CleanDialog):
     def __init__(self, app):
         super().__init__(app)
         self.setWindowTitle(core.APP_NAME)
         self.setModal(True)
         self.setFixedWidth(420)
-        self.setStyleSheet(f"QDialog {{ background: {BG}; }}")
         v = QVBoxLayout(self)
         v.setContentsMargins(28, 24, 28, 24)
         v.setSpacing(12)
@@ -1520,7 +1573,7 @@ class TutorialAsk(QDialog):
         v.addWidget(lbl(tr("tut_ask_text"), "sub", wrap=True))
         row = QHBoxLayout()
         row.addStretch()
-        row.addWidget(btn(tr("tut_skip"), None, self.reject))
+        row.addWidget(btn(tr("tut_skip"), None, self.close_no))
         row.addWidget(btn(tr("tut_watch"), "primary", self.accept))
         v.addLayout(row)
 
@@ -1706,7 +1759,7 @@ class FriendsPage(Page):
         self.app.friend_action("request", name)
 
     def remove_friend(self, name):
-        if QMessageBox.question(self, core.APP_NAME, tr("fr_remove_q", n=name)) == QMessageBox.Yes:
+        if ask(self, tr("fr_remove_q", n=name)):
             self.app.friend_action("remove", name)
 
     def describe(self, friend):
@@ -1862,6 +1915,19 @@ class SettingsPage(Page):
         hk_row.addStretch(1)
         l.addLayout(hk_row)
 
+        # gameplay switches (applied live by KryptonClient / Krypton)
+        l.addWidget(sep())
+        for key, label, default in (("ads_air", "ads_air", True),):
+            box = QCheckBox(tr(label))
+            box.setChecked(bool(s.get(key, default)))
+
+            def toggled(on, key=key):
+                app.s[key] = bool(on)
+                core.save_settings(app.s)
+                core.write_client_settings(app.s)
+            box.toggled.connect(toggled)
+            l.addWidget(box)
+
         # accent color of the launcher (only the color)
         l.addWidget(sep())
         l.addWidget(lbl(tr("accent_title"), "cardTitle"))
@@ -1891,9 +1957,12 @@ class SettingsPage(Page):
             acc_row.addWidget(sw)
 
         def custom():
-            c = QColorDialog.getColor(QColor(ACC), app, tr("accent_custom"))
-            if c.isValid():
-                pick(c.name())
+            dlg = QColorDialog(QColor(ACC), app)
+            dlg.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
+            dlg.setWindowModality(Qt.ApplicationModal)
+            dlg.setStyleSheet(f"QColorDialog {{ background: {BG}; border: 1px solid {BORDER}; }}")
+            if dlg.exec() == QDialog.Accepted and dlg.currentColor().isValid():
+                pick(dlg.currentColor().name())
         acc_row.addSpacing(6)
         acc_row.addWidget(btn(tr("accent_custom"), None, custom))
         acc_row.addWidget(btn(tr("accent_reset"), None, lambda: pick(DEFAULT_ACC)))
@@ -2298,7 +2367,7 @@ class Launcher(QWidget):
     def on_added(self, entry, msg):
         if entry is None:
             self.library.status.setText("")
-            QMessageBox.warning(self, core.APP_NAME, msg)
+            inform(self, msg)
             return
         core.save_settings(self.s)
         self.on_log(tr("build_added_log", v=entry["version"], p=entry["path"]), "ok")
@@ -2372,7 +2441,7 @@ class Launcher(QWidget):
         missing = core.missing_shipped_dlls()
         if not missing:
             self.on_log(tr("check_ok"), "ok")
-            QMessageBox.information(self, core.APP_NAME, tr("check_ok"))
+            inform(self, tr("check_ok"))
             return
         self.on_log(tr("check_missing", files=", ".join(missing)), "warn")
         self.restore_files()
@@ -2396,12 +2465,12 @@ class Launcher(QWidget):
             gone = [n for n in restored if n in core.missing_shipped_dlls()]
             if gone:
                 self.on_log(tr("restore_gone"), "error")
-                QMessageBox.warning(self, core.APP_NAME, tr("restore_gone"))
+                inform(self, tr("restore_gone"))
             else:
                 self.on_log(tr("restore_ok", files=", ".join(restored)), "ok")
-                QMessageBox.information(self, core.APP_NAME, tr("restore_ok", files=", ".join(restored)))
+                inform(self, tr("restore_ok", files=", ".join(restored)))
         elif failed:
-            QMessageBox.warning(self, core.APP_NAME, tr("restore_fail", files=", ".join(failed)))
+            inform(self, tr("restore_fail", files=", ".join(failed)))
 
     def check_av(self):
         missing = core.missing_shipped_dlls()
@@ -2535,8 +2604,7 @@ class Launcher(QWidget):
                 return
         if core.fortnite_running(self.s):
             # Fortnite from an earlier start is still open: don't open a second pair next to it
-            q = QMessageBox.question(self, core.APP_NAME, tr("already_running_q"))
-            if q != QMessageBox.Yes:
+            if not ask(self, tr("already_running_q")):
                 self.on_log(tr("already_running"), "warn")
                 return
             core.kill_fortnite(self.s)
@@ -2574,7 +2642,7 @@ class Launcher(QWidget):
         url = self.s.get("update_url", "")
         if not url:
             if manual:
-                QMessageBox.information(self, core.APP_NAME, tr("need_update_url"))
+                inform(self, tr("need_update_url"))
             return
         self._manual_update = manual
         threading.Thread(target=lambda: self.br.update_found.emit(*core.check_update(url)), daemon=True).start()
@@ -2583,26 +2651,25 @@ class Launcher(QWidget):
         manual = getattr(self, "_manual_update", False)
         if not m:
             if manual:
-                QMessageBox.warning(self, core.APP_NAME, msg)
+                inform(self, msg)
             return
         if not core.newer(str(m.get("version", "0"))):
             if manual:
-                QMessageBox.information(self, core.APP_NAME, tr("up_to_date", v=core.APP_VERSION))
+                inform(self, tr("up_to_date", v=core.APP_VERSION))
             return
         if self.session:
             self.on_log(tr("update_later"), "info")
             return
-        q = QMessageBox.question(self, core.APP_NAME, tr("update_available", v=m.get("version"), notes=m.get("notes", "")))
-        if q == QMessageBox.Yes:
+        if ask(self, tr("update_available", v=m.get("version"), notes=m.get("notes", ""))):
             self.on_log(tr("downloading_update"), "info")
             threading.Thread(target=lambda: self.br.update_done.emit(*core.apply_update(m)), daemon=True).start()
 
     def on_update_done(self, ok, msg):
         self.on_log(msg, "ok" if ok else "error")
         if ok:
-            QMessageBox.information(self, core.APP_NAME, tr("restart_to_apply", msg=msg))
+            inform(self, tr("restart_to_apply", msg=msg))
         else:
-            QMessageBox.warning(self, core.APP_NAME, msg)
+            inform(self, msg)
 
     def closeEvent(self, e):
         if getattr(self, "tutorial", None):

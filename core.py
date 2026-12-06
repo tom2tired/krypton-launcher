@@ -168,7 +168,8 @@ def write_client_settings(s):
         with open(os.path.join(SNOW_DIR, "client-settings.txt"), "w") as f:
             f.write(f"potato={potato}\n" + "".join(f"{k}={v}\n" for k, v in flags.items()) +
                     f"port={GAME_PORT}\n"
-                    f"joinkey={int(s.get('join_key', 0x4F))}\njoinmods={int(s.get('join_mods', 1))}\n")
+                    f"joinkey={int(s.get('join_key', 0x4F))}\njoinmods={int(s.get('join_mods', 1))}\n"
+                    f"adsair={1 if s.get('ads_air', True) else 0}\npickanim={1 if s.get('pick_anim') else 0}\n")
     except OSError:
         pass
     path = os.path.join(os.path.dirname(game_ini_path()), "Engine.ini")

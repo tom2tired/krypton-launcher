@@ -533,6 +533,96 @@ def prepare_locker(s, lawin):
         save_settings(s)
 
 
+def lobby_loadout(lawin):
+    """What the lobby locker of this PC's backend profile has on: {kind: item id} (skin, pickaxe, back bling, glider)."""
+    path = os.path.join(lawin, "profiles", "athena.json")
+    with open(path, "r", encoding="utf-8") as f:
+        prof = json.load(f)
+    items = prof.get("items", {})
+    stats = prof.get("stats", {}).get("attributes", {})
+
+    def item_id(ref):
+        if not ref:
+            return ""
+        it = items.get(ref)
+        tid = it.get("templateId", "") if isinstance(it, dict) else ref
+        return tid.split(":", 1)[1] if ":" in tid else ""
+
+    out = {}
+    # old locker (Chapter 1 - 3): the active locker item
+    locker = None
+    loadouts = stats.get("loadouts")
+    if isinstance(loadouts, list) and loadouts:
+        idx = stats.get("active_loadout_index", 0) or 0
+        locker = items.get(loadouts[min(max(idx, 0), len(loadouts) - 1)])
+    if not isinstance(locker, dict):
+        locker = next((it for it in items.values() if it.get("templateId", "").startswith("CosmeticLocker:")), None)
+    if isinstance(locker, dict):
+        slots = locker.get("attributes", {}).get("locker_slots_data", {}).get("slots", {})
+        for k in (0, 1, 2, 3):
+            got = (slots.get(LOCKER_KINDS[k][1], {}).get("items") or [""])[0]
+            if item_id(got):
+                out[k] = item_id(got)
+    # new loadouts (Chapter 4 on)
+    for it in items.values():
+        if it.get("templateId", "") == "CosmeticLoadout:LoadoutSchema_Character":
+            for slot in it.get("attributes", {}).get("slots", []):
+                st = slot.get("slot_template", "")
+                for k in (0, 1, 2, 3):
+                    if LOCKER_KINDS[k][2] and st.endswith(":" + LOCKER_KINDS[k][2]) and item_id(slot.get("equipped_item")) and k not in out:
+                        out[k] = item_id(slot.get("equipped_item"))
+    # last resort: the favourite stats
+    for k in (0, 1, 2, 3):
+        fav = stats.get(LOCKER_KINDS[k][3])
+        if k not in out and isinstance(fav, str) and item_id(fav):
+            out[k] = item_id(fav)
+    return out
+
+
+def lobby_loadout_watch():
+    """Keeps %LOCALAPPDATA%\\TomsCustomLauncher\\client-loadout.txt in step with your lobby locker. KryptonClient sends it to
+    the server you join (it only knows its own host's locker - otherwise you'd wear the host's skin there)."""
+    last = None
+    while True:
+        try:
+            lawin = find_lawin(load_settings())
+            path = os.path.join(lawin, "profiles", "athena.json") if lawin else ""
+            m = os.path.getmtime(path) if path and os.path.isfile(path) else None
+            if m and m != last:
+                last = m
+                lo = lobby_loadout(lawin)
+                os.makedirs(SNOW_DIR, exist_ok=True)
+                with open(os.path.join(SNOW_DIR, "client-loadout.txt"), "w", encoding="utf-8") as f:
+                    for k in sorted(lo):
+                        f.write(f"{k}\t{lo[k]}\n")
+        except Exception:
+            pass
+        time.sleep(2)
+
+
+# ---------- Radmin VPN (playing with friends over the internet)
+def find_radmin():
+    for base in (os.environ.get("ProgramFiles(x86)", ""), os.environ.get("ProgramFiles", "")):
+        p = os.path.join(base, "Radmin VPN", "RvRvpnGui.exe") if base else ""
+        if p and os.path.isfile(p):
+            return p
+    return ""
+
+
+def start_radmin_at_launch(s):
+    """Settings option: Radmin VPN starts together with the launcher (left alone if it already runs)."""
+    if not s.get("radmin_at_start", False):
+        return False
+    exe = find_radmin()
+    if not exe or any(name.lower() == "rvrvpngui.exe" for _, name, _ in _processes()):
+        return False
+    try:
+        os.startfile(exe)   # asks for admin rights itself if it needs them
+        return True
+    except OSError:
+        return False
+
+
 def find_lawin(s):
     for p in (s.get("lawin_dir", ""), os.path.join(BASE_DIR, "backend", "LawinServer"),
               os.path.join(os.path.expanduser("~"), "Downloads", "LawinServer-main", "LawinServer-main"),

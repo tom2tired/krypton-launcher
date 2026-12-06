@@ -1927,6 +1927,18 @@ class SettingsPage(Page):
             l.addLayout(ds4_row)
             l.addWidget(lbl(tr("ds4_note"), "faint", wrap=True))
 
+        # Radmin VPN: starts with the launcher (only shown when it's installed)
+        if core.find_radmin():
+            l.addWidget(sep())
+            rad = QCheckBox(tr("radmin_at_start"))
+            rad.setChecked(bool(s.get("radmin_at_start", False)))
+
+            def rad_toggled(on):
+                app.s["radmin_at_start"] = bool(on)
+                core.save_settings(app.s)
+            rad.toggled.connect(rad_toggled)
+            l.addWidget(rad)
+
         # accent color of the launcher (only the color)
         l.addWidget(sep())
         l.addWidget(lbl(tr("accent_title"), "cardTitle"))
@@ -2717,4 +2729,6 @@ if __name__ == "__main__":
     w.show()
     # settings option: DS4Windows together with the launcher (in the background, so the window opens right away)
     threading.Thread(target=lambda: core.start_ds4windows_at_launch(core.load_settings()), daemon=True).start()
+    threading.Thread(target=lambda: core.start_radmin_at_launch(core.load_settings()), daemon=True).start()
+    threading.Thread(target=core.lobby_loadout_watch, daemon=True).start()
     sys.exit(app.exec())
